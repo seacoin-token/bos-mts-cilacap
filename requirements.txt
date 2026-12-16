@@ -1,0 +1,6 @@
+streamlit
+openpyxl
+fpdf2
+Pillow
+pytesseract
+supabase
