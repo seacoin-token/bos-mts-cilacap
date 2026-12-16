@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BOS Mobile - MTs Muhammadiyah Cilacap</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Arial}
+body{margin:0;background:#f2f4f3;padding:12px;padding-bottom:90px}
+.header{background:linear-gradient(135deg,#0f2b2e,#0e5a4a);color:#fff;padding:22px;border-radius:20px}
+.header h1{margin:0;font-size:32px}
+.header p{margin:4px 0;opacity:.9}
+.badge{display:inline-block;background:#ff5a3c;color:#fff;padding:6px 12px;border-radius:20px;font-size:13px;margin-top:8px}
+.badge.ok{background:#22c55e}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.card{background:#fff;padding:16px;border-radius:16px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.card small{color:#666}
+.card b{font-size:20px;display:block;margin-top:4px}
+.card.green{background:#e6f4ec}
+.card.red{background:#fdecea}
+input,textarea,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:12px;margin:6px 0;font-size:15px}
+button{width:100%;padding:14px;border:0;border-radius:14px;background:#0e5a4a;color:#fff;font-weight:700;font-size:16px;margin-top:8px}
+button.secondary{background:#eee;color:#222}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #eee;text-align:left}
+.nav{position:fixed;left:0;right:0;bottom:0;background:#fff;display:flex;border-top:1px solid #ddd;padding:8px}
+.nav button{flex:1;background:#fff;color:#333;font-size:13px;padding:10px;margin:2px}
+.nav button.active{background:#0e5a4a;color:#fff}
+.hidden{display:none}
+.note{background:#fff3cd;padding:12px;border-radius:12px;margin-top:12px}
+</style>
+</head>
+<body>
+
+<div id="page-dashboard">
+  <div class="header">
+    <h1>BOS Mobile</h1>
+    <p id="h-nama">MTs Muhammadiyah Cilacap</p>
+    <p id="h-nsm">NSM 121233010015 - NPSN 20363356</p>
+    <p id="h-alamat">Jl. Slamet No.11, Cilacap</p>
+    <p id="h-pejabat">Kepala: Siswoyo, S.Pd.I - Bendahara: Tri Wahyuningsih, S.Pd</p>
+    <span id="status" class="badge">Menghubungkan Supabase...</span>
+  </div>
+  <div id="ket-box" class="note hidden">📌 <span id="ket-text"></span></div>
+  <div class="grid">
+    <div class="card"><small>Total Nota</small><b id="v-nota">0 Nota</b></div>
+    <div class="card"><small>Total Keluar</small><b id="v-keluar">Rp 0</b></div>
+    <div class="card green"><small>Pagu BOS</small><b id="v-pagu">Rp 0</b></div>
+    <div class="card red"><small>Sisa Dana</small><b id="v-sisa">Rp 0</b></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <b>Daftar Nota Terakhir</b>
+    <div id="list-nota">Memuat...</div>
+  </div>
+</div>
+
+<div id="page-tambah" class="hidden">
+  <h2>➕ Tambah Nota</h2>
+  <div class="card">
+    <label>Tanggal</label><input type="date" id="f-tgl">
+    <label>Keterangan Nota</label><input id="f-ket" placeholder="Contoh: Beli ATK">
+    <label>Jumlah (Rp)</label><input type="number" id="f-jml" placeholder="0">
+    <button onclick="simpanNota()">Simpan Nota</button>
+  </div>
+</div>
+
+<div id="page-edit" class="hidden">
+  <h2>✏️ Edit Pagu & Keterangan</h2>
+  <div class="card">
+    <label>Pagu BOS (Rp)</label><input type="number" id="e-pagu">
+    <label>Nama Sekolah</label><input id="e-nama">
+    <label>NSM</label><input id="e-nsm">
+    <label>NPSN</label><input id="e-npsn">
+    <label>Alamat</label><textarea id="e-alamat"></textarea>
+    <label>Kepala Madrasah</label><input id="e-kepala">
+    <label>Bendahara</label><input id="e-bendahara">
+    <label>Keterangan / Catatan BOS</label><textarea id="e-ket" placeholder="Contoh: Dana BOS Tahap 1 Tahun 2026"></textarea>
+    <button onclick="simpanSettings()">💾 Simpan ke Supabase</button>
+    <p id="edit-msg"></p>
+  </div>
+</div>
+
+<div id="page-export" class="hidden">
+  <h2>📥 Export</h2>
+  <div class="card">
+    <p>Download semua nota sebagai CSV / Excel</p>
+    <button onclick="exportCSV()">Download CSV</button>
+    <div id="export-list" style="margin-top:12px"></div>
+  </div>
+</div>
+
+<div class="nav">
+  <button id="btn-dashboard" class="active" onclick="show('dashboard')">🏠 Dashboard</button>
+  <button id="btn-tambah" onclick="show('tambah')">➕ Nota</button>
+  <button id="btn-edit" onclick="show('edit')">✏️ Edit Pagu</button>
+  <button id="btn-export" onclick="show('export')">📥 Export</button>
+</div>
+
+<script>
+// ===== BOS - GANTI 2 BARIS INI DENGAN PUNYA BOS =====
+const SUPABASE_URL = "https://ehemhouutnlrlptptakwy.supabase.co";
+const SUPABASE_KEY = "PeyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVoZW1ob3V1dG5scmx0cHRha3d5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNzIxMDMsImV4cCI6MjExMjk0ODEwM30.v8kKl9sPF1fUMvBWdbrFfb6rID0jGnz_iYpx8f1XcHI";
+// =====================================================
+
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let settings = {pagu:120000000, nama_sekolah:"MTs Muhammadiyah Cilacap", nsm:"121233010015", npsn:"20363356", alamat:"Jl. Slamet No.11, Cilacap", kepala:"Siswoyo, S.Pd.I", bendahara:"Tri Wahyuningsih, S.Pd", keterangan:""};
+let notaList = [];
+let connected = false;
+
+function fmt(n){ return "Rp " + Number(n||0).toLocaleString("id-ID"); }
+function show(p){
+  ["dashboard","tambah","edit","export"].forEach(x=>{
+    document.getElementById("page-"+x).classList.toggle("hidden", x!==p);
+    document.getElementById("btn-"+x).classList.toggle("active", x===p);
+  });
+  if(p==="edit") fillEdit();
+  if(p==="export") renderExport();
+}
+function fillEdit(){
+  document.getElementById("e-pagu").value = settings.pagu;
+  document.getElementById("e-nama").value = settings.nama_sekolah||"";
+  document.getElementById("e-nsm").value = settings.nsm||"";
+  document.getElementById("e-npsn").value = settings.npsn||"";
+  document.getElementById("e-alamat").value = settings.alamat||"";
+  document.getElementById("e-kepala").value = settings.kepala||"";
+  document.getElementById("e-bendahara").value = settings.bendahara||"";
+  document.getElementById("e-ket").value = settings.keterangan||"";
+}
+async function loadAll(){
+  try{
+    const {data: s, error: e1} = await sb.from("bos_settings").select("*").eq("id",1).single();
+    if(e1) throw e1;
+    if(s) settings = {...settings, ...s};
+    connected = true;
+    document.getElementById("status").textContent = "Tersambung Supabase ✅";
+    document.getElementById("status").classList.add("ok");
+  }catch(e){
+    connected = false;
+    document.getElementById("status").textContent = "Belum tersambung Supabase - Pakai data lokal : " + (e.message||e);
+  }
+  try{
+    const {data: n} = await sb.from("bos_nota").select("*").order("tanggal",{ascending:false});
+    if(n) notaList = n;
+  }catch(e){}
+  renderDashboard();
+}
+function renderDashboard(){
+  document.getElementById("h-nama").textContent = settings.nama_sekolah;
+  document.getElementById("h-nsm").textContent = "NSM " + settings.nsm + " - NPSN " + settings.npsn;
+  document.getElementById("h-alamat").textContent = settings.alamat;
+  document.getElementById("h-pejabat").textContent = "Kepala: " + settings.kepala + " - Bendahara: " + settings.bendahara;
+  const total = notaList.reduce((a,b)=>a+Number(b.jumlah||0),0);
+  const sisa = Number(settings.pagu||0)-total;
+  document.getElementById("v-nota").textContent = notaList.length + " Nota";
+  document.getElementById("v-keluar").textContent = fmt(total);
+  document.getElementById("v-pagu").textContent = fmt(settings.pagu);
+  document.getElementById("v-sisa").textContent = fmt(sisa);
+  if(settings.keterangan){
+    document.getElementById("ket-box").classList.remove("hidden");
+    document.getElementById("ket-text").textContent = settings.keterangan;
+  }
+  let html = "<table><tr><th>Tanggal</th><th>Keterangan</th><th>Jumlah</th></tr>";
+  if(notaList.length===0) html += "<tr><td colspan=3>Belum ada nota</td></tr>";
+  notaList.slice(0,20).forEach(r=>{
+    html += `<tr><td>${r.tanggal||""}</td><td>${r.keterangan||""}</td><td>${fmt(r.jumlah)}</td></tr>`;
+  });
+  html += "</table>";
+  document.getElementById("list-nota").innerHTML = html;
+}
+async function simpanNota(){
+  const tgl = document.getElementById("f-tgl").value;
+  const ket = document.getElementById("f-ket").value;
+  const jml = Number(document.getElementById("f-jml").value||0);
+  if(!tgl||!ket||!jml){ alert("Lengkapi tanggal, keterangan, dan jumlah!"); return; }
+  const {error} = await sb.from("bos_nota").insert({tanggal:tgl, keterangan:ket, jumlah:jml});
+  if(error){ alert("Gagal simpan: "+error.message); return; }
+  alert("Nota tersimpan ✅");
+  document.getElementById("f-ket").value=""; document.getElementById("f-jml").value="";
+  await loadAll(); show("dashboard");
+}
+async function simpanSettings(){
+  const baru = {
+    id:1,
+    pagu: Number(document.getElementById("e-pagu").value||0),
+    nama_sekolah: document.getElementById("e-nama").value,
+    nsm: document.getElementById("e-nsm").value,
+    npsn: document.getElementById("e-npsn").value,
+    alamat: document.getElementById("e-alamat").value,
+    kepala: document.getElementById("e-kepala").value,
+    bendahara: document.getElementById("e-bendahara").value,
+    keterangan: document.getElementById("e-ket").value
+  };
+  const {error} = await sb.from("bos_settings").upsert(baru);
+  if(error){ document.getElementById("edit-msg").textContent = "Gagal: "+error.message; return; }
+  settings = {...settings, ...baru};
+  document.getElementById("edit-msg").textContent = "Tersimpan ke Supabase ✅";
+  renderDashboard();
+}
+function renderExport(){
+  document.getElementById("export-list").innerHTML = notaList.map(r=>`${r.tanggal} - ${r.keterangan} - ${fmt(r.jumlah)}`).join("<br>");
+}
+function exportCSV(){
+  let csv = "tanggal,keterangan,jumlah\n";
+  notaList.forEach(r=>{ csv += `${r.tanggal},"${r.keterangan}",${r.jumlah}\n`; });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download = "bos.csv"; a.click();
+}
+document.getElementById("f-tgl").valueAsDate = new Date();
+loadAll();
+</script>
+</body>
+</html>
